@@ -1,0 +1,305 @@
+openapi: 3.0.0
+
+info:
+  title: Models REST API
+  version: "v1"
+  description: |
+
+    The Models REST API connects your application to large language models (LLMs)
+
+servers:
+  - url: maitreyai/api/v1
+    description: The Salesforce API Platform (SFAP) server.
+
+paths:
+  /chat:
+    post:
+      summary: "Generate a response based on a message."
+      operationId: "chat"
+      parameters:
+        - in: header
+          name: modelName
+          schema:
+            type: string
+          required: false
+          description: Configured model name.
+        - in: header
+          name: session-id
+          schema:
+            type: string
+          required: false
+          description: "Id of the chat session."
+      security:
+        - orgJWT: []
+      requestBody:
+        required: true
+        content:
+          application/json;charset=utf-8:
+            schema:
+              $ref: "#/components/schemas/ChatMessageRequest"
+      responses:
+        "200":
+          $ref: "#/components/schemas/ChatMessageResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "423":
+          $ref: "#/components/responses/ServerBusyError"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsError"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "#/components/responses/ErrorResponse"
+
+components:
+  securitySchemes:
+    orgJWT:
+      description: "JSON web token (JWT) from your org. Header format: `Authorization: Bearer <OrgJWT>`. For guidance, see [Access Models API with REST](https://developer.salesforce.com/docs/einstein/genai/guide/access-models-api-with-rest.html)."
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    
+    ChatMessageRequest:
+      description: "A message in a conversation. This message is used in a chat generation request."
+      type: object
+      properties:
+        message:
+          $ref: "#/components/schemas/MessageRequest"
+      required:
+        - message
+        
+    MessageRequest:
+      description: "A message in a conversation. This message is used in a chat generation response."
+      type: object
+      properties:
+        role:
+          description: "Persona that sent the message."
+          type: string
+          enum: ["user", "assistant", "system"]
+        content:
+          description: "The content of the message."
+          type: string
+          example: "Can you give me a recipe for cherry pie?"
+        timestamp:
+          description: "Timestamp when the message was sent."
+          type: integer
+          format: int64
+          example: 1682536893
+        parameters:
+          type: object
+          x-nullable: true
+          additionalProperties: true
+          description: "Any provider-specific attributes included as part of this object."
+          example: { "finish_reason": "stop", "index": 0, "logprobs": null }
+      required:
+        - role
+        - content
+
+
+    ChatMessageResponse:
+      type: object
+      description: "A chat generation response."
+      properties:
+        sessionId:
+          type: string
+        message:
+          $ref: "#/components/schemas/MessageResponse"
+      required:
+        - id
+        - message
+        
+    MessageResponse:
+      description: "A message in a conversation. This message is used in a chat generation response."
+      type: object
+      properties:
+        id:
+          description: "Generation ID. This value is required to register feedback."
+          type: "string"
+        role:
+          description: "Persona that sent the message."
+          type: string
+          enum: ["user", "assistant", "system"]
+        content:
+          description: "The content of the message."
+          type: string
+          example: "Can you give me a recipe for cherry pie?"
+        timestamp:
+          description: "Timestamp when the message was sent."
+          type: integer
+          format: int64
+          example: 1682536893
+        parameters:
+          type: object
+          x-nullable: true
+          additionalProperties: true
+          description: "Any provider-specific attributes included as part of this object."
+          example: { "finish_reason": "stop", "index": 0, "logprobs": null }
+      required:
+        - role
+        - content
+
+
+    Error:
+      type: "object"
+      description: "Models API error."
+      properties:
+        errorCode:
+          description: "Error code to map the error message"
+          type: "string"
+          example: "INTERNAL_ERROR"
+        messageCode:
+          description: "The messageCode field is a specification of the error and uniquely identifies an error message."
+          type: "string"
+          example: "E00001"
+        message:
+          description: "Description of the error."
+          type: "string"
+          example: "A generic error emitted by the API platform and mapped to the 500 HTTP status code"
+        targets:
+          description: "A collection of references that represent the specific occurrence of the problem."
+          type: "array"
+          items:
+            type: "object"
+            properties:
+              type:
+                description: "FIELD | QUERY_PARAMETER | HTTP_HEADER"
+                type: string
+                example: "FIELD"
+              reference:
+                type: string
+                example: "$['order']['payment']['billingAddress']['postalCode']"
+        parameters:
+          description: "A collection of name-value pairs where each item in the collection represents a parameter leveraged in the error message."
+          type: "array"
+          items:
+            type: "object"
+            properties:
+              name:
+                type: string
+                example: "postalCode"
+              value:
+                type: string
+                example: "123456789"
+      additionalProperties: true
+      required:
+        - "message"
+        - "errorCode"
+        - "messageCode"
+
+  responses:
+  
+    ErrorResponse:
+      description: "Something went wrong"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+    BadRequestError:
+      description: "Bad Request"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            errorCode: "REQUIRED_FIELD_MISSING"
+            messageCode: "EXXXXX"
+            message: "Field is required"
+
+    UnauthorizedError:
+      description: "Access bearer token is missing or invalid"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            errorCode: "INVALID_AUTH"
+            messageCode: "EXXXXX"
+            message: "Access bearer token is missing or invalid"
+
+    ForbiddenError:
+      description: "User forbidden from accessing the resource"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            errorCode: "NOT_FOUND"
+            messageCode: "EXXXXX"
+            message: "User forbidden from accessing the resource"
+
+    NotFoundError:
+      description: "Resource not found or auth token is invalid"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            errorCode: "NOT_FOUND"
+            messageCode: "EXXXXX"
+            message: "Resource not found"
+
+    NotAvailableError:
+      description: "Resource not available at the time of the request"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            errorCode: "NOT_FOUND"
+            messageCode: "EXXXXX"
+            message: "Resource not available at the time of the request"
+
+    ServerBusyError:
+      description: "Server is busy and cannot process the request at this time"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            errorCode: "NOT_FOUND"
+            messageCode: "EXXXXX"
+            message: "Server is busy and cannot process the request at this time"
+
+    TooManyRequestsError:
+      description: "Too many requests for the server to handle"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            errorCode: "LIMIT_EXCEEDED"
+            messageCode: "EXXXXX"
+            message: "Too many requests for the server to handle"
+
+    InternalServerError:
+      description: "Internal server error"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            errorCode: "INTERNAL_ERROR"
+            messageCode: "EXXXXX"
+            message: "Internal server error"
+
+    ServiceUnavailable:
+      description: "Service is unavailable"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            errorCode: "INTERNAL_ERROR"
+            messageCode: "EXXXXX"
+            message: "Service is unavailable"
